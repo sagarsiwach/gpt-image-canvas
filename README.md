@@ -63,6 +63,7 @@ The app can start without credentials. Without a usable provider, `/` shows the 
 The app is local-first and should not be exposed publicly without the built-in auth gateway enabled. Set these runtime variables in Coolify or your deployment environment:
 
 ```env
+AUTH_GATEWAY_USERS=
 AUTH_GATEWAY_USERNAME=team
 AUTH_GATEWAY_PASSWORD=
 AUTH_GATEWAY_SESSION_SECRET=
@@ -70,7 +71,9 @@ AUTH_GATEWAY_SESSION_TTL_SECONDS=43200
 AUTH_GATEWAY_COOKIE_SECURE=
 ```
 
-Leave `AUTH_GATEWAY_PASSWORD` empty for local-only development. When it is set, all app pages, API routes, and WebSocket routes require a signed HTTP-only session cookie. `/api/health`, `/auth/login`, and `/auth/logout` stay public so Coolify health checks and login/logout continue to work.
+Use `AUTH_GATEWAY_USERS` for shared deployments that need named users. It must be a JSON object mapping usernames to passwords, for example `{"sagar":"password","akash":"password"}`. `AUTH_GATEWAY_USERNAME` and `AUTH_GATEWAY_PASSWORD` remain supported as a legacy single-user fallback.
+
+Leave `AUTH_GATEWAY_USERS` and `AUTH_GATEWAY_PASSWORD` empty for local-only development. When either is set, all app pages, API routes, and WebSocket routes require a signed HTTP-only session cookie. `/api/health`, `/auth/login`, and `/auth/logout` stay public so Coolify health checks and login/logout continue to work.
 
 ## Configure Generation
 

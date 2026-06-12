@@ -7,11 +7,15 @@ const SESSION_COOKIE = "gic_session";
 const DEFAULT_USERNAME = "team";
 const DEFAULT_SESSION_TTL_SECONDS = 60 * 60 * 12;
 
-interface GatewayConfig {
+interface GatewayCredential {
   password: string;
+  username: string;
+}
+
+interface GatewayConfig {
+  credentials: GatewayCredential[];
   sessionSecret: string;
   sessionTtlSeconds: number;
-  username: string;
 }
 
 interface SessionPayload {
@@ -31,12 +35,13 @@ export function registerAuthGatewayRoutes(app: Hono): void {
     const form = await c.req.parseBody();
     const username = stringField(form.username);
     const password = stringField(form.password);
-    if (!constantTimeEquals(username, config.username) || !constantTimeEquals(password, config.password)) {
+    const credential = findCredential(config.credentials, username, password);
+    if (!credential) {
       return loginPage(c, "Access denied.", 401);
     }
 
     const now = Math.floor(Date.now() / 1000);
-    setCookie(c, SESSION_COOKIE, signSession({ exp: now + config.sessionTtlSeconds, username: config.username }, config.sessionSecret), {
+    setCookie(c, SESSION_COOKIE, signSession({ exp: now + config.sessionTtlSeconds, username: credential.username }, config.sessionSecret), {
       httpOnly: true,
       maxAge: config.sessionTtlSeconds,
       path: "/",
@@ -77,22 +82,56 @@ export function authGatewayMiddleware(): MiddlewareHandler {
 }
 
 function getGatewayConfig(): GatewayConfig | null {
-  const password = process.env.AUTH_GATEWAY_PASSWORD?.trim();
-  if (!password) {
+  const credentials = parseCredentials();
+  if (credentials.length === 0) {
     return null;
   }
 
   const sessionSecret = process.env.AUTH_GATEWAY_SESSION_SECRET?.trim();
   if (!sessionSecret || sessionSecret.length < 24) {
-    throw new Error("AUTH_GATEWAY_SESSION_SECRET must be at least 24 characters when AUTH_GATEWAY_PASSWORD is set.");
+    throw new Error("AUTH_GATEWAY_SESSION_SECRET must be at least 24 characters when auth gateway credentials are set.");
   }
 
   return {
-    password,
+    credentials,
     sessionSecret,
-    sessionTtlSeconds: parseSessionTtl(process.env.AUTH_GATEWAY_SESSION_TTL_SECONDS),
-    username: process.env.AUTH_GATEWAY_USERNAME?.trim() || DEFAULT_USERNAME
+    sessionTtlSeconds: parseSessionTtl(process.env.AUTH_GATEWAY_SESSION_TTL_SECONDS)
   };
+}
+
+function parseCredentials(): GatewayCredential[] {
+  const rawUsers = process.env.AUTH_GATEWAY_USERS?.trim();
+  if (rawUsers) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(rawUsers);
+    } catch {
+      throw new Error("AUTH_GATEWAY_USERS must be a JSON object mapping usernames to passwords.");
+    }
+
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error("AUTH_GATEWAY_USERS must be a JSON object mapping usernames to passwords.");
+    }
+
+    return Object.entries(parsed)
+      .map(([username, password]) => ({
+        password: typeof password === "string" ? password : "",
+        username: username.trim()
+      }))
+      .filter((credential) => credential.username.length > 0 && credential.password.length > 0);
+  }
+
+  const password = process.env.AUTH_GATEWAY_PASSWORD?.trim();
+  if (!password) {
+    return [];
+  }
+
+  return [
+    {
+      password,
+      username: process.env.AUTH_GATEWAY_USERNAME?.trim() || DEFAULT_USERNAME
+    }
+  ];
 }
 
 function parseSessionTtl(value: string | undefined): number {
@@ -140,6 +179,15 @@ function constantTimeEquals(left: string, right: string): boolean {
     return false;
   }
   return timingSafeEqual(leftBuffer, rightBuffer);
+}
+
+function findCredential(credentials: GatewayCredential[], username: string, password: string): GatewayCredential | null {
+  for (const credential of credentials) {
+    if (constantTimeEquals(username, credential.username) && constantTimeEquals(password, credential.password)) {
+      return credential;
+    }
+  }
+  return null;
 }
 
 function stringField(value: FormDataEntryValue | FormDataEntryValue[] | undefined): string {
@@ -264,7 +312,7 @@ function loginPage(_c: Context, error?: string, status = 200): Response {
       <form method="post" action="/auth/login">
         <label>
           Username
-          <input name="username" autocomplete="username" value="${escapeHtml(process.env.AUTH_GATEWAY_USERNAME?.trim() || DEFAULT_USERNAME)}" />
+          <input name="username" autocomplete="username" />
         </label>
         <label>
           Password

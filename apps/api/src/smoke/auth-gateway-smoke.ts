@@ -3,7 +3,8 @@ import { createApp } from "../server/app.js";
 const previousEnv = {
   AUTH_GATEWAY_PASSWORD: process.env.AUTH_GATEWAY_PASSWORD,
   AUTH_GATEWAY_SESSION_SECRET: process.env.AUTH_GATEWAY_SESSION_SECRET,
-  AUTH_GATEWAY_USERNAME: process.env.AUTH_GATEWAY_USERNAME
+  AUTH_GATEWAY_USERNAME: process.env.AUTH_GATEWAY_USERNAME,
+  AUTH_GATEWAY_USERS: process.env.AUTH_GATEWAY_USERS
 };
 
 async function main(): Promise<void> {
@@ -11,6 +12,7 @@ async function main(): Promise<void> {
     delete process.env.AUTH_GATEWAY_PASSWORD;
     delete process.env.AUTH_GATEWAY_SESSION_SECRET;
     delete process.env.AUTH_GATEWAY_USERNAME;
+    delete process.env.AUTH_GATEWAY_USERS;
 
     const openApp = createApp();
     const openConfig = await openApp.request("/api/config");
@@ -54,6 +56,32 @@ async function main(): Promise<void> {
       }
     });
     expect(authedConfig.status === 200, "session cookie unlocks API requests");
+
+    process.env.AUTH_GATEWAY_USERS = JSON.stringify({
+      akash: "shared member password",
+      sagar: "shared member password"
+    });
+    delete process.env.AUTH_GATEWAY_USERNAME;
+    delete process.env.AUTH_GATEWAY_PASSWORD;
+
+    const multiUserApp = createApp();
+    const sagarLogin = await multiUserApp.request("/auth/login", {
+      body: new URLSearchParams({ password: "shared member password", username: "sagar" }),
+      method: "POST"
+    });
+    expect(sagarLogin.status === 303, "first configured user can log in");
+
+    const akashLogin = await multiUserApp.request("/auth/login", {
+      body: new URLSearchParams({ password: "shared member password", username: "akash" }),
+      method: "POST"
+    });
+    expect(akashLogin.status === 303, "second configured user can log in");
+
+    const unknownLogin = await multiUserApp.request("/auth/login", {
+      body: new URLSearchParams({ password: "shared member password", username: "team" }),
+      method: "POST"
+    });
+    expect(unknownLogin.status === 401, "unconfigured users are rejected");
 
     const logout = await gatedApp.request("/auth/logout", {
       headers: {
