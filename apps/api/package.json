@@ -10,6 +10,7 @@
     "build": "tsc -p tsconfig.json",
     "db:generate": "drizzle-kit generate",
     "smoke:agent": "tsx src/smoke/agent-smoke.ts",
+    "smoke:auth-gateway": "tsx src/smoke/auth-gateway-smoke.ts",
     "smoke:executor": "tsx src/smoke/agent-executor-smoke.ts",
     "smoke:planner": "tsx src/smoke/agent-planner-smoke.ts",
     "typecheck": "pnpm --filter @gpt-image-canvas/shared build && tsc -p tsconfig.json --noEmit",

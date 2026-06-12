@@ -3,6 +3,7 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
 import { WebSocketServer } from "ws";
 import { runtimePaths } from "../infrastructure/runtime.js";
+import { authGatewayMiddleware, registerAuthGatewayRoutes } from "./auth-gateway.js";
 import { errorResponse } from "./http/errors.js";
 import { registerAgentConfigRoutes } from "./routes/agent-config.js";
 import { registerAgentConversationRoutes } from "./routes/agent-conversations.js";
@@ -29,6 +30,9 @@ export function createApp(): Hono {
     console.error(error);
     return c.json(errorResponse("internal_error", "Internal server error."), 500);
   });
+
+  registerAuthGatewayRoutes(app);
+  app.use("*", authGatewayMiddleware());
 
   registerCoreRoutes(app);
   registerAuthRoutes(app);
