@@ -39,6 +39,10 @@ ENV PORT="8787"
 ENV DATA_DIR="/app/data"
 ENV PROMPT_POOL_DIR="/app/prompt-pool-data"
 
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends curl \
+  && rm -rf /var/lib/apt/lists/*
+
 RUN mkdir -p /app/data
 
 COPY --from=build /app/package.json /app/pnpm-lock.yaml /app/pnpm-workspace.yaml ./
